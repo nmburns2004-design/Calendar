@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>My Calendar</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; }
+    body { margin: 0; background: #f6f7fb; color: #111; }
+    header { padding: 16px; background: white; border-bottom: 1px solid #e6e8ef; position: sticky; top: 0; z-index: 10; }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 12px; display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+    .title { font-weight: 700; font-size: 18px; }
+    .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button { border: 1px solid #d7dbe7; background: #fff; padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+    button.primary { background: #111; color: #fff; border-color: #111; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    main { max-width: 1100px; margin: 16px auto; padding: 0 12px; display: grid; grid-template-columns: 1.3fr .7fr; gap: 14px; }
+    @media (max-width: 920px){ main { grid-template-columns: 1fr; } }
+    .card { background: white; border: 1px solid #e6e8ef; border-radius: 16px; box-shadow: 0 6px 18px rgba(16,24,40,.06); }
+    .card h2 { margin: 0; padding: 14px 14px 0; font-size: 15px; }
+    .card .pad { padding: 14px; }
+    .monthbar { display:flex; align-items:center; justify-content:space-between; padding: 12px 14px; border-bottom: 1px solid #eef0f6; }
+    .monthbar .label { font-weight: 700; }
+    .grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+    .dow { background: #fbfbfe; border-bottom: 1px solid #eef0f6; }
+    .dow div { padding: 10px; font-size: 12px; color: #5b6172; font-weight: 600; }
+    .day { min-height: 110px; border-bottom: 1px solid #eef0f6; border-right: 1px solid #eef0f6; padding: 8px; position: relative; }
+    .grid .day:nth-child(7n) { border-right: none; }
+    .day .num { font-size: 12px; color: #5b6172; font-weight: 600; }
+    .day.out { background: #fbfbfe; color: #9aa1b5; }
+    .day.today { outline: 2px solid #111; outline-offset: -2px; border-radius: 8px; }
+    .pill { margin-top: 6px; padding: 6px 8px; border-radius: 10px; background: #111; color: #fff; font-size: 12px; line-height: 1.2; display:flex; justify-content:space-between; gap: 8px; align-items:center; }
+    .pill small { opacity: .85; }
+    .pill button { padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.12); color: #fff; }
+    .formrow { display:flex; flex-direction:column; gap: 6px; margin-bottom: 10px; }
+    label { font-size: 12px; color: #5b6172; font-weight: 600; }
+    input, select, textarea { border: 1px solid #d7dbe7; border-radius: 10px; padding: 9px 10px; font-size: 14px; }
+    textarea { min-height: 70px; resize: vertical; }
+    .muted { color:#5b6172; font-size: 12px; }
+    .eventsList { display:flex; flex-direction:column; gap: 10px; }
+    .evt { border: 1px solid #eef0f6; border-radius: 14px; padding: 10px; display:flex; flex-direction:column; gap: 6px; }
+    .evt .top { display:flex; justify-content:space-between; gap: 10px; }
+    .evt .name { font-weight: 700; }
+    .evt .meta { font-size: 12px; color:#5b6172; }
+    .evt .actions { display:flex; gap: 8px; flex-wrap: wrap; }
+    .evt .actions button { padding: 7px 9px; border-radius: 10px; }
+    .ok { color: #0b7a2a; font-weight: 700; }
+    .warn { color: #8a2c0d; font-weight: 700; }
+    .divider { height: 1px; background:#eef0f6; margin: 12px 0; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="title">My Calendar</div>
+    <div class="controls">
+      <button id="notifBtn" class="primary">Enable reminders</button>
+      <button id="installTipBtn">Install tip</button>
+      <button id="backupBtn">Backup</button>
+      <button id="restoreBtn">Restore</button>
+      <input id="restoreFile" type="file" accept="application/json" style="display:none" />
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="monthbar">
+      <button id="prevBtn" aria-label="Previous month">◀</button>
+      <div class="label" id="monthLabel">Month YYYY</div>
+      <button id="nextBtn" aria-label="Next month">▶</button>
+    </div>
+
+    <div class="grid dow">
+      <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+    </div>
+    <div class="grid" id="calGrid"></div>
+  </section>
+
+  <aside class="card">
+    <h2>Add event</h2>
+    <div class="pad">
+      <div class="formrow">
+        <label for="title">Title</label>
+        <input id="title" placeholder="GEOG 101 Homework #1" />
+      </div>
+
+      <div class="formrow">
+        <label for="date">Date</label>
+        <input id="date" type="date" />
+      </div>
+
+      <div class="formrow">
+        <label for="time">Time</label>
+        <input id="time" type="time" value="23:59" />
+      </div>
+
+      <div class="formrow">
+        <label for="remind">Reminder</label>
+        <select id="remind">
+          <option value="0">No reminder</option>
+          <option value="5">5 minutes before</option>
+          <option value="10">10 minutes before</option>
+          <option value="30">30 minutes before</option>
+          <option value="60">1 hour before</option>
+          <option value="1440">1 day before</option>
+        </select>
+        <div class="muted">Reminders work best if this page stays open (or installed and running). For guaranteed reminders, export to .ics and add to your phone calendar.</div>
+      </div>
+
+      <div class="formrow">
+        <label for="notes">Notes (optional)</label>
+        <textarea id="notes" placeholder="Chapter 1 Intro to Geography"></textarea>
+      </div>
+
+      <button id="addBtn" class="primary" style="width:100%">Add event</button>
+
+      <div class="divider"></div>
+
+      <h2 style="padding:0; font-size:14px; margin:0 0 10px;">Upcoming</h2>
+      <div id="statusLine" class="muted"></div>
+      <div class="eventsList" id="eventsList"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+/**
+ * Important limitation:
+ * - Browser notifications can only be scheduled reliably while the page is open.
+ * - For "closed app" reminders, use .ics export to your system calendar.
+ */
+
+const STORAGE_KEY = "my_calendar_events_v1";
+let events = loadEvents();
+
+let viewDate = new Date(); // month being viewed
+
+const $ = (id) => document.getElementById(id);
+
+const notifBtn = $("notifBtn");
+const installTipBtn = $("installTipBtn");
+const backupBtn = $("backupBtn");
+const restoreBtn = $("restoreBtn");
+const restoreFile = $("restoreFile");
+
+const prevBtn = $("prevBtn");
+const nextBtn = $("nextBtn");
+const monthLabel = $("monthLabel");
+const calGrid = $("calGrid");
+
+const titleIn = $("title");
+const dateIn = $("date");
+const timeIn = $("time");
+const remindIn = $("remind");
+const notesIn = $("notes");
+const addBtn = $("addBtn");
+
+const eventsList = $("eventsList");
+const statusLine = $("statusLine");
+
+function pad2(n){ return String(n).padStart(2,"0"); }
+
+function toLocalDateInput(d){
+  const y = d.getFullYear();
+  const m = pad2(d.getMonth()+1);
+  const day = pad2(d.getDate());
+  return `${y}-${m}-${day}`;
+}
+
+function formatFriendly(dt){
+  const d = new Date(dt);
+  return d.toLocaleString(undefined, { weekday:"short", month:"short", day:"numeric", year:"numeric", hour:"numeric", minute:"2-digit" });
+}
+
+function loadEvents(){
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveEvents(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+}
+
+function sortEvents(){
+  events.sort((a,b) => new Date(a.startISO) - new Date(b.startISO));
+}
+
+function render(){
+  sortEvents();
+  renderMonth();
+  renderUpcoming();
+  updateNotifButton();
+}
+
+function renderMonth(){
+  const year = viewDate.getFullYear();
+  const month = viewDate.getMonth();
+
+  const first = new Date(year, month, 1);
+  const firstDow = first.getDay();
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+
+  const prevMonthDays = new Date(year, month, 0).getDate();
+
+  monthLabel.textContent = first.toLocaleDateString(undefined, { month:"long", year:"numeric" });
+
+  calGrid.innerHTML = "";
+
+  const totalCells = 42; // 6 weeks
+  const today = new Date();
+  const todayYMD = `${today.getFullYear()}-${pad2(today.getMonth()+1)}-${pad2(today.getDate())}`;
+
+  for(let i=0; i<totalCells; i++){
+    const cell = document.createElement("div");
+    cell.className = "day";
+
+    const dayNum = i - firstDow + 1;
+    let cellDate;
+    let inMonth = true;
+
+    if(dayNum <= 0){
+      inMonth = false;
+      const d = prevMonthDays + dayNum;
+      cell.classList.add("out");
+      cellDate = new Date(year, month-1, d);
+      cell.innerHTML = `<div class="num">${d}</div>`;
+    } else if(dayNum > daysInMonth){
+      inMonth = false;
+      const d = dayNum - daysInMonth;
+      cell.classList.add("out");
+      cellDate = new Date(year, month+1, d);
+      cell.innerHTML = `<div class="num">${d}</div>`;
+    } else {
+      cellDate = new Date(year, month, dayNum);
+      cell.innerHTML = `<div class="num">${dayNum}</div>`;
+    }
+
+    const ymd = `${cellDate.getFullYear()}-${pad2(cellDate.getMonth()+1)}-${pad2(cellDate.getDate())}`;
+    if(ymd === todayYMD) cell.classList.add("today");
+
+    // Click to prefill date
+    cell.addEventListener("click", () => {
+      dateIn.value = ymd;
+      titleIn.focus();
+    });
+
+    // Add event pills for that date
+    const dayEvents = events
+      .filter(e => e.startISO.startsWith(ymd))
+      .slice(0, 3);
+
+    for(const e of dayEvents){
+      const pill = document.createElement("div");
+      pill.className = "pill";
+      pill.innerHTML = `<span>${escapeHtml(e.title)} <small>${e.startISO.substring(11,16)}</small></span>`;
+      const del = document.createElement("button");
+      del.textContent = "✕";
+      del.title = "Delete";
+      del.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        removeEvent(e.id);
+      });
+      pill.appendChild(del);
+      cell.appendChild(pill);
+    }
+
+    calGrid.appendChild(cell);
+  }
+}
+
+function renderUpcoming(){
+  const now = new Date();
+  const upcoming = events.filter(e => new Date(e.startISO) >= now).slice(0, 10);
+
+  statusLine.innerHTML = getReminderStatusHtml();
+
+  eventsList.innerHTML = "";
+  if(upcoming.length === 0){
+    eventsList.innerHTML = `<div class="muted">No upcoming events.</div>`;
+    return;
+  }
+
+  for(const e of upcoming){
+    const div = document.createElement("div");
+    div.className = "evt";
+
+    div.innerHTML = `
+      <div class="top">
+        <div>
+          <div class="name">${escapeHtml(e.title)}</div>
+          <div class="meta">${formatFriendly(e.startISO)}${e.remindMin ? ` • Reminder: ${e.remindMin} min before` : ""}</div>
+        </div>
+      </div>
+      ${e.notes ? `<div class="muted">${escapeHtml(e.notes)}</div>` : ""}
+    `;
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const del = document.createElement("button");
+    del.textContent = "Delete";
+    del.addEventListener("click", () => removeEvent(e.id));
+
+    const ics = document.createElement("button");
+    ics.textContent = "Export .ics";
+    ics.addEventListener("click", () => downloadICS(e));
+
+    actions.appendChild(ics);
+    actions.appendChild(del);
+
+    div.appendChild(actions);
+    eventsList.appendChild(div);
+  }
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+
+function addEvent(){
+  const title = titleIn.value.trim();
+  const date = dateIn.value;
+  const time = timeIn.value || "23:59";
+  const remindMin = Number(remindIn.value || "0");
+  const notes = notesIn.value.trim();
+
+  if(!title || !date){
+    alert("Please enter at least a Title and Date.");
+    return;
+  }
+
+  const startISO = `${date}T${time}:00`;
+  const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random();
+
+  events.push({ id, title, startISO, remindMin, notes, reminded: false });
+  saveEvents();
+  render();
+
+  // Reset form lightly
+  titleIn.value = "";
+  notesIn.value = "";
+}
+
+function removeEvent(id){
+  events = events.filter(e => e.id !== id);
+  saveEvents();
+  render();
+}
+
+function updateNotifButton(){
+  if(!("Notification" in window)){
+    notifBtn.textContent = "Reminders not supported";
+    notifBtn.disabled = true;
+    return;
+  }
+  const perm = Notification.permission;
+  if(perm === "granted"){
+    notifBtn.textContent = "Reminders enabled";
+    notifBtn.disabled = true;
+  } else if(perm === "denied"){
+    notifBtn.textContent = "Reminders blocked (change browser settings)";
+    notifBtn.disabled = true;
+  } else {
+    notifBtn.textContent = "Enable reminders";
+    notifBtn.disabled = false;
+  }
+}
+
+async function enableNotifications(){
+  if(!("Notification" in window)) return;
+  const perm = await Notification.requestPermission();
+  updateNotifButton();
+  if(perm === "granted"){
+    alert("Reminders enabled. Keep this page open (or install it) for best results.");
+  }
+}
+
+function getReminderStatusHtml(){
+  if(!("Notification" in window)) return `<span class="warn">Reminders unavailable in this browser.</span>`;
+  const perm = Notification.permission;
+  if(perm === "granted") return `<span class="ok">Reminders enabled.</span>`;
+  if(perm === "denied") return `<span class="warn">Reminders blocked.</span>`;
+  return `<span class="warn">Reminders not enabled yet.</span>`;
+}
+
+// Reminder loop: checks every 20 seconds
+function reminderLoop(){
+  const now = new Date();
+  const permOk = ("Notification" in window) && Notification.permission === "granted";
+
+  if(permOk){
+    for(const e of events){
+      if(e.reminded) continue;
+      if(!e.remindMin || e.remindMin <= 0) continue;
+
+      const start = new Date(e.startISO);
+      const remindAt = new Date(start.getTime() - e.remindMin * 60 * 1000);
+
+      if(now >= remindAt && now < start){
+        new Notification(e.title, {
+          body: e.notes ? e.notes : `Event at ${start.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})}`
+        });
+        e.reminded = true;
+        saveEvents();
+        renderUpcoming();
+      }
+    }
+  }
+
+  // Reset "reminded" after event time passes (so repeating edits work)
+  for(const e of events){
+    const start = new Date(e.startISO);
+    if(now > start && e.reminded){
+      // keep as reminded (we don't auto-reset), but you can delete/edit by re-adding.
+    }
+  }
+}
+
+// Backup/Restore
+function backup(){
+  const blob = new Blob([JSON.stringify(events, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "my-calendar-backup.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function restoreFromFile(file){
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || "[]"));
+      if(!Array.isArray(parsed)) throw new Error("Invalid backup format.");
+      // Light validation
+      const cleaned = parsed
+        .filter(x => x && typeof x.title === "string" && typeof x.startISO === "string")
+        .map(x => ({
+          id: x.id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
+          title: x.title,
+          startISO: x.startISO,
+          remindMin: Number(x.remindMin || 0),
+          notes: String(x.notes || ""),
+          reminded: false
+        }));
+      events = cleaned;
+      saveEvents();
+      render();
+      alert("Restore complete.");
+    } catch (e){
+      alert("Could not restore. Make sure you selected the correct backup JSON file.");
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ICS export (for guaranteed reminders via phone calendar)
+function downloadICS(e){
+  const dt = new Date(e.startISO);
+
+  // Create 15-minute event so calendars accept it cleanly
+  const end = new Date(dt.getTime() + 15 * 60 * 1000);
+
+  function toICSDate(d){
+    // Use local time format without Z to avoid timezone parsing issues
+    const y = d.getFullYear();
+    const m = pad2(d.getMonth()+1);
+    const day = pad2(d.getDate());
+    const hh = pad2(d.getHours());
+    const mm = pad2(d.getMinutes());
+    const ss = pad2(d.getSeconds());
+    return `${y}${m}${day}T${hh}${mm}${ss}`;
+  }
+
+  const uid = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()) + "@mycalendar.local";
+  const dtstamp = toICSDate(new Date());
+
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//MyCalendar//EN",
+    "CALSCALE:GREGORIAN",
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    `DTSTAMP:${dtstamp}`,
+    `DTSTART:${toICSDate(dt)}`,
+    `DTEND:${toICSDate(end)}`,
+    `SUMMARY:${icsEscape(e.title)}`,
+    e.notes ? `DESCRIPTION:${icsEscape(e.notes)}` : "DESCRIPTION:",
+    "END:VEVENT",
+    "END:VCALENDAR"
+  ];
+
+  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${safeFilename(e.title)}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function icsEscape(s){
+  return String(s)
+    .replace(/\\/g, "\\\\")
+    .replace(/\n/g, "\\n")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;");
+}
+
+function safeFilename(s){
+  return String(s).replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g,"").slice(0,60) || "event";
+}
+
+// UI wiring
+prevBtn.addEventListener("click", () => { viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth()-1, 1); renderMonth(); });
+nextBtn.addEventListener("click", () => { viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth()+1, 1); renderMonth(); });
+
+addBtn.addEventListener("click", addEvent);
+notifBtn.addEventListener("click", enableNotifications);
+
+installTipBtn.addEventListener("click", () => {
+  alert("Install tip:\n\nOn Chrome: click the 'Install' icon in the address bar (or Menu → Install App).\nOn iPhone Safari: Share → Add to Home Screen.\n\nInstalled apps can keep reminders running more reliably if left open.");
+});
+
+backupBtn.addEventListener("click", backup);
+restoreBtn.addEventListener("click", () => restoreFile.click());
+restoreFile.addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  if(file) restoreFromFile(file);
+});
+
+// Prefill date as today
+dateIn.value = toLocalDateInput(new Date());
+
+// Initial render + reminder loop
+render();
+setInterval(reminderLoop, 20000);
+</script>
+</body>
+</html>
